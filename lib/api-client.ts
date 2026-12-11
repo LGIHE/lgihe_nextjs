@@ -258,6 +258,28 @@ export const tendersApi = {
 };
 
 // ============================================================================
+// PRINCIPAL API
+// ============================================================================
+
+export interface Principal {
+  id: number;
+  name: string;
+  title: string;
+  photo_url?: string;
+  bio: string;
+  message: string;
+  updated_at: string;
+}
+
+export const principalApi = {
+  /**
+   * Get the principal's profile
+   */
+  get: () =>
+    apiRequest<{ data: Principal }>(`/principal`),
+};
+
+// ============================================================================
 // RESEARCH API
 // ============================================================================
 

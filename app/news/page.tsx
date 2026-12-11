@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import PageTemplate from "@/components/PageTemplate";
 import Link from "next/link";
 import Image from "next/image";
@@ -12,9 +13,23 @@ function stripHtml(html: string): string {
 }
 
 export default function NewsPage() {
+  const searchParams = useSearchParams();
+  const categoryParam = searchParams.get("category");
+
   const [allNews, setAllNews] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    categoryParam ? categoryParam.charAt(0).toUpperCase() + categoryParam.slice(1) : "All"
+  );
+
+  // Keep selectedCategory in sync when the URL param changes
+  useEffect(() => {
+    if (categoryParam) {
+      setSelectedCategory(categoryParam.charAt(0).toUpperCase() + categoryParam.slice(1));
+    } else {
+      setSelectedCategory("All");
+    }
+  }, [categoryParam]);
 
   useEffect(() => {
     async function fetchNews() {
@@ -37,7 +52,9 @@ export default function NewsPage() {
 
   const filteredNews = selectedCategory === "All" 
     ? allNews 
-    : allNews.filter(item => item.category === selectedCategory);
+    : allNews.filter(item => 
+        item.category?.toLowerCase() === selectedCategory.toLowerCase()
+      );
 
   return (
     <PageTemplate 
