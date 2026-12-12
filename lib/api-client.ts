@@ -265,7 +265,7 @@ export interface Principal {
   id: number;
   name: string;
   title: string;
-  photo_url?: string;
+  photo_url: string | null;
   bio: string;
   message: string;
   updated_at: string;
