@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PageTemplate from "@/components/PageTemplate";
 import Link from "next/link";
@@ -12,7 +12,7 @@ function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, '');
 }
 
-export default function NewsPage() {
+function NewsContent() {
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category");
 
@@ -175,5 +175,13 @@ export default function NewsPage() {
         </div>
       </div>
     </PageTemplate>
+  );
+}
+
+export default function NewsPage() {
+  return (
+    <Suspense fallback={null}>
+      <NewsContent />
+    </Suspense>
   );
 }
