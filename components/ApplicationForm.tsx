@@ -64,6 +64,15 @@ interface FormData {
 
 const STORAGE_KEY = 'lgihe_application_draft';
 
+// Vercel limits serverless request bodies to 4.5 MB, so keep the file safely below that.
+const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+const DOCUMENTS_SECTION_INDEX = 5;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function ApplicationForm() {
   const [formData, setFormData] = useState<FormData>({
     surname: '',
@@ -112,6 +121,10 @@ export default function ApplicationForm() {
   const [showALevel, setShowALevel] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+  // Supporting documents (National ID + academic documents as one PDF).
+  // Kept out of formData because files can't be saved in the localStorage draft.
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentError, setDocumentError] = useState('');
 
   // Load saved data on mount
   useEffect(() => {
@@ -185,9 +198,40 @@ export default function ApplicationForm() {
     }));
   };
 
+  const validateDocument = (file: File): string => {
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) return 'Please upload a PDF file.';
+    if (file.size === 0) return 'The selected file is empty.';
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      return `The file is ${formatBytes(file.size)}. The maximum size is ${formatBytes(MAX_DOCUMENT_BYTES)} — please compress the PDF or scan at a lower resolution.`;
+    }
+    return '';
+  };
+
+  const handleDocumentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (!file) return;
+    const error = validateDocument(file);
+    setDocumentError(error);
+    setDocumentFile(error ? null : file);
+    // Allow re-selecting the same file after an error or removal
+    e.target.value = '';
+  };
+
+  const removeDocument = () => {
+    setDocumentFile(null);
+    setDocumentError('');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
+    if (!documentFile) {
+      setDocumentError('Please upload your National ID and academic documents (one PDF file).');
+      setCurrentSection(DOCUMENTS_SECTION_INDEX);
+      return;
+    }
+
     // Validate required fields
     if (!formData.declaration) {
       alert('Please accept the declaration to submit your application');
@@ -197,12 +241,13 @@ export default function ApplicationForm() {
     setIsSubmitting(true);
 
     try {
+      const body = new FormData();
+      body.append('data', JSON.stringify(formData));
+      body.append('document', documentFile);
+
       const response = await fetch('/api/submit-application', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
+        body,
       });
 
       const result = await response.json();
@@ -211,8 +256,12 @@ export default function ApplicationForm() {
         setShowSuccess(true);
         // Clear saved draft
         localStorage.removeItem(STORAGE_KEY);
+        setDocumentFile(null);
+      } else if (result.field === 'document') {
+        setDocumentError(result.message);
+        setCurrentSection(DOCUMENTS_SECTION_INDEX);
       } else {
-        alert('Failed to submit application. Please try again.');
+        alert(result.message || 'Failed to submit application. Please try again.');
       }
     } catch (error) {
       console.error('Error submitting application:', error);
@@ -235,6 +284,7 @@ export default function ApplicationForm() {
     { title: 'Programme Selection', fields: ['programmeType', 'programmeChoice1', 'programmeChoice2', 'studyMode', 'intakeSession'] },
     { title: 'Educational Background', fields: ['education'] }, // Custom rendering
     { title: 'Employment & Next of Kin', fields: ['currentEmployment', 'employer', 'position', 'yearsOfExperience', 'kinName', 'kinRelationship', 'kinPhone', 'kinAddress'] },
+    { title: 'Supporting Documents', fields: ['documents'] }, // Custom rendering
     { title: 'Additional Information & Declaration', fields: ['disabilities', 'medicalConditions', 'howDidYouHear', 'declaration'] },
   ];
 
@@ -890,6 +940,89 @@ export default function ApplicationForm() {
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+            </>
+          ) : currentSection === DOCUMENTS_SECTION_INDEX ? (
+            // Supporting Documents Section
+            <>
+              <div className="bg-blue-50 border-l-4 border-[#3d4d6f] p-4 rounded text-sm text-gray-700">
+                <p className="font-semibold text-[#3d4d6f] mb-2">Combine the following into one PDF file:</p>
+                <ul className="list-disc ml-5 space-y-1">
+                  <li>National ID or Passport (bio-data page)</li>
+                  <li>O-Level certificate / results slip</li>
+                  <li>A-Level certificate / results slip</li>
+                  <li>Any other academic qualifications mentioned in this application</li>
+                </ul>
+                <p className="mt-2 text-gray-600">Maximum size: {formatBytes(MAX_DOCUMENT_BYTES)}.</p>
+              </div>
+
+              <div>
+                <label htmlFor="supporting-document" className="block text-sm font-medium text-gray-700 mb-1">
+                  National ID &amp; Academic Documents (PDF)
+                  <span className="text-red-500 ml-1">*</span>
+                </label>
+
+                {documentFile ? (
+                  <div className="flex items-center justify-between gap-3 border border-green-300 bg-green-50 rounded-lg px-4 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <svg className="w-8 h-8 text-red-600 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 7V3.5L18.5 9H13z" />
+                      </svg>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-800 truncate">{documentFile.name}</p>
+                        <p className="text-xs text-gray-500">{formatBytes(documentFile.size)}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <label
+                        htmlFor="supporting-document"
+                        className="text-sm text-[#3d4d6f] font-medium hover:underline cursor-pointer"
+                      >
+                        Replace
+                      </label>
+                      <button
+                        type="button"
+                        onClick={removeDocument}
+                        className="text-sm text-red-600 hover:text-red-800"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="supporting-document"
+                    className={`flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-lg px-4 py-8 cursor-pointer transition-colors ${
+                      documentError ? 'border-red-400 bg-red-50' : 'border-gray-300 hover:border-[#3d4d6f] hover:bg-gray-50'
+                    }`}
+                  >
+                    <svg className="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <span className="text-sm font-medium text-[#3d4d6f]">Click to choose a PDF file</span>
+                    <span className="text-xs text-gray-500">PDF only, up to {formatBytes(MAX_DOCUMENT_BYTES)}</span>
+                  </label>
+                )}
+
+                <input
+                  id="supporting-document"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={handleDocumentChange}
+                  className="sr-only"
+                  aria-describedby={documentError ? 'supporting-document-error' : undefined}
+                />
+
+                {documentError && (
+                  <p id="supporting-document-error" role="alert" className="mt-2 text-sm text-red-600">
+                    {documentError}
+                  </p>
+                )}
+                {!documentFile && !documentError && (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Files are not saved with your draft — if you come back later, please select the file again.
+                  </p>
                 )}
               </div>
             </>

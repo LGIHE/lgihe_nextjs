@@ -3,6 +3,23 @@ import { resend } from '@/lib/resend';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { ApplicationPDF } from '@/lib/pdf-generator';
 
+// Must match the client-side limit in components/ApplicationForm.tsx.
+// Vercel caps serverless request bodies at 4.5 MB.
+const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+
+function documentError(message: string) {
+  return NextResponse.json({ success: false, field: 'document', message }, { status: 422 });
+}
+
+/** Builds a safe attachment filename like "Documents_Doe_Jane.pdf". */
+function safeFilename(...parts: string[]): string {
+  const name = parts
+    .map((p) => String(p ?? '').normalize('NFKD').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, ''))
+    .filter(Boolean)
+    .join('_');
+  return `${name || 'Applicant'}.pdf`;
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Validate API key at runtime
@@ -14,20 +31,56 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const formData = await request.json();
+    let multipart: globalThis.FormData;
+    try {
+      multipart = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { success: false, message: 'Invalid submission. Please refresh the page and try again.' },
+        { status: 400 }
+      );
+    }
+
+    const rawData = multipart.get('data');
+    if (typeof rawData !== 'string') {
+      return NextResponse.json(
+        { success: false, message: 'Invalid submission. Please refresh the page and try again.' },
+        { status: 400 }
+      );
+    }
+    const formData = JSON.parse(rawData);
+
+    // Supporting documents: National ID + academic documents as one PDF (required)
+    const document = multipart.get('document');
+    if (!(document instanceof File) || document.size === 0) {
+      return documentError('Please upload your National ID and academic documents (one PDF file).');
+    }
+    if (document.size > MAX_DOCUMENT_BYTES) {
+      return documentError('The uploaded file is larger than 4 MB. Please compress the PDF and try again.');
+    }
+    const documentBuffer = Buffer.from(await document.arrayBuffer());
+    if (documentBuffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+      return documentError('The uploaded file is not a valid PDF. Please upload a PDF file.');
+    }
+    const documentFilename = safeFilename('Documents', formData.surname, formData.givenName);
 
     // Generate PDF
     const pdfBuffer = await renderToBuffer(<ApplicationPDF data={formData} />);
 
-    // Email to admissions with PDF attachment
-    await resend.emails.send({
+    // Email to admissions with PDF attachments.
+    // Resend returns { error } instead of throwing, so check it explicitly.
+    const { error: admissionsError } = await resend.emails.send({
       from: 'LGIHE Applications <noreply@lgihe.org>',
       to: 'ar@lgihe.ac.ug',
       subject: `New Application: ${formData.surname} ${formData.givenName} - ${formData.programmeChoice1}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #3d4d6f;">New Application Received</h2>
-          <p>A new application has been submitted. Please find the details in the attached PDF.</p>
+          <p>A new application has been submitted. Two PDFs are attached:</p>
+          <ul>
+            <li><strong>Application form</strong> &ndash; the applicant's details</li>
+            <li><strong>Supporting documents</strong> &ndash; National ID and academic documents uploaded by the applicant (${documentFilename})</li>
+          </ul>
           
           <div style="background-color: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
             <h3 style="margin-top: 0; color: #3d4d6f;">Quick Summary</h3>
@@ -54,11 +107,24 @@ export async function POST(request: NextRequest) {
           filename: `Application_${formData.surname}_${formData.givenName}.pdf`,
           content: pdfBuffer,
         },
+        {
+          filename: documentFilename,
+          content: documentBuffer,
+        },
       ],
     });
 
+    if (admissionsError) {
+      // The application only reaches admissions via this email, so treat failure as a failed submission.
+      console.error('Failed to send application email to admissions:', admissionsError);
+      return NextResponse.json(
+        { success: false, message: 'We could not submit your application right now. Please try again in a few minutes.' },
+        { status: 502 }
+      );
+    }
+
     // Email to applicant with instructions
-    await resend.emails.send({
+    const { error: applicantError } = await resend.emails.send({
       from: 'LGIHE Admissions <noreply@lgihe.org>',
       to: formData.email,
       subject: 'Application Received - Luigi Giussani Institute of Higher Education',
@@ -73,7 +139,7 @@ export async function POST(request: NextRequest) {
             
             <p>Thank you for submitting your application to Luigi Giussani Institute of Higher Education!</p>
             
-            <p>We have successfully received your application for <strong>${formData.programmeChoice1}</strong>.</p>
+            <p>We have successfully received your application for <strong>${formData.programmeChoice1}</strong>, together with the supporting documents (National ID and academic documents) you uploaded.</p>
             
             <div style="background-color: #f0f7ff; border-left: 4px solid #3d4d6f; padding: 15px; margin: 20px 0;">
               <h3 style="margin-top: 0; color: #3d4d6f;">Next Steps</h3>
@@ -155,7 +221,12 @@ export async function POST(request: NextRequest) {
       `,
     });
 
-    return NextResponse.json({ 
+    if (applicantError) {
+      // Admissions already has the application; don't fail the submission over the confirmation email.
+      console.error('Failed to send confirmation email to applicant:', applicantError);
+    }
+
+    return NextResponse.json({
       success: true, 
       message: 'Application submitted successfully' 
     });
