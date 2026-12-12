@@ -180,9 +180,13 @@ export default function FeesPage() {
         <div className="bg-white border border-gray-200 rounded-lg p-6 mb-8">
           <h3 className="text-xl font-bold text-[#3d4d6f] mb-4">One-Time Fees</h3>
           <div className="space-y-3 text-gray-700">
-            <div className="flex justify-between">
-              <span>Application Fee</span>
-              <span className="font-semibold">UGX 50,000</span>
+            <div className="flex justify-between gap-4">
+              <span>Application Fee – Certificate &amp; Diploma</span>
+              <span className="font-semibold whitespace-nowrap">UGX 30,000</span>
+            </div>
+            <div className="flex justify-between gap-4">
+              <span>Application Fee – Bachelor&apos;s &amp; Postgraduate Diploma</span>
+              <span className="font-semibold whitespace-nowrap">UGX 50,000</span>
             </div>
             <div className="flex justify-between">
               <span>Admission Fee</span>

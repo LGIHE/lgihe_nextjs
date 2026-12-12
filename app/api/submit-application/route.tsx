@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { resend } from '@/lib/resend';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { ApplicationPDF } from '@/lib/pdf-generator';
+import { formatApplicationFee } from '@/lib/application-fee';
 
 // Must match the client-side limit in components/ApplicationForm.tsx.
 // Vercel caps serverless request bodies at 4.5 MB.
@@ -168,7 +169,7 @@ export async function POST(request: NextRequest) {
             
             <div style="background-color: #e8f5e9; border: 1px solid #4caf50; padding: 15px; margin: 20px 0; border-radius: 5px;">
               <h3 style="margin-top: 0; color: #2e7d32;">💰 Application Fee Payment</h3>
-              <p><strong>Amount:</strong> UGX 50,000</p>
+              <p><strong>Amount:</strong> ${formatApplicationFee(formData.programmeType)}</p>
               <p><strong>Bank Details:</strong></p>
               <ul style="list-style: none; padding-left: 0;">
                 <li>Bank: Bank Of Africa</li>

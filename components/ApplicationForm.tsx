@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { formatApplicationFee } from '@/lib/application-fee';
 
 interface FormData {
   // Personal Information
@@ -577,7 +578,7 @@ export default function ApplicationForm() {
                 <ul className="space-y-2 text-sm text-yellow-900">
                   <li className="flex items-start gap-2">
                     <span className="text-yellow-600 font-bold">•</span>
-                    <span><strong>Application Fee Payment Slip</strong> (UGX 50,000)</span>
+                    <span><strong>Application Fee Payment Slip</strong> ({formatApplicationFee(formData.programmeType)})</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-yellow-600 font-bold">•</span>
@@ -617,7 +618,7 @@ export default function ApplicationForm() {
               <div className="bg-green-50 border border-green-200 rounded-lg p-4">
                 <h3 className="font-bold text-green-900 mb-2">💰 Payment Details</h3>
                 <div className="text-sm text-green-800 space-y-1">
-                  <p><strong>Amount:</strong> UGX 50,000</p>
+                  <p><strong>Amount:</strong> {formatApplicationFee(formData.programmeType)}</p>
                   <p><strong>Bank:</strong> Bank Of Africa</p>
                   <p><strong>Account Name:</strong> Luigi Giussani Institute of Higher Education</p>
                   <p><strong>Account Number:</strong> 9133750003</p>

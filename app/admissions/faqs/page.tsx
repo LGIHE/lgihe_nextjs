@@ -15,7 +15,7 @@ export default function FAQsPage() {
             },
             { 
               q: "What is the application fee?", 
-              a: "The application fee is UGX 50,000. This is a one-time, non-refundable fee that must be paid before your application can be processed." 
+              a: "The application fee is UGX 30,000 for Certificate and Diploma programmes, and UGX 50,000 for Bachelor's and Postgraduate Diploma programmes. This is a one-time, non-refundable fee that must be paid before your application can be processed." 
             },
             { 
               q: "How much are the tuition fees?", 
