@@ -280,6 +280,59 @@ export const principalApi = {
 };
 
 // ============================================================================
+// MEDIA GALLERY API
+// ============================================================================
+
+export interface Gallery {
+  id: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  cover_url: string | null;
+  image_count: number;
+  event_date: string | null;
+  updated_at: string;
+}
+
+export interface GalleryDetail extends Gallery {
+  images: string[];
+}
+
+export interface Video {
+  id: number;
+  title: string;
+  description: string | null;
+  youtube_url: string;
+  youtube_id: string | null;
+  embed_url: string | null;
+  thumbnail_url: string | null;
+  duration: string | null;
+  recorded_at: string | null;
+}
+
+export const galleryApi = {
+  /**
+   * Get published photo galleries (without the full image list)
+   */
+  getAll: (page = 1, perPage = 12) =>
+    apiRequest<PaginatedResponse<Gallery>>(`/galleries?page=${page}&per_page=${perPage}`),
+
+  /**
+   * Get a single published gallery with all image URLs
+   */
+  getBySlug: (slug: string) =>
+    apiRequest<{ data: GalleryDetail }>(`/galleries/${encodeURIComponent(slug)}`),
+};
+
+export const videoApi = {
+  /**
+   * Get published videos
+   */
+  getAll: (page = 1, perPage = 12) =>
+    apiRequest<PaginatedResponse<Video>>(`/videos?page=${page}&per_page=${perPage}`),
+};
+
+// ============================================================================
 // RESEARCH API
 // ============================================================================
 

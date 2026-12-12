@@ -1,109 +1,242 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import PageTemplate from "@/components/PageTemplate";
 import Link from "next/link";
+import Image from "next/image";
+import {
+  galleryApi,
+  videoApi,
+  type Gallery,
+  type Video,
+  type PaginatedResponse,
+} from "@/lib/api-client";
 
-export default function MediaPage() {
-  const mediaGalleries = [
-    {
-      title: "Campus Life",
-      count: 45,
-      thumbnail: "/images/campus-1.JPG",
-    },
-    {
-      title: "Graduation 2025",
-      count: 120,
-      thumbnail: "/images/campus-2.JPG",
-    },
-    {
-      title: "Research Events",
-      count: 32,
-      thumbnail: "/images/campus-3.JPG",
-    },
-    {
-      title: "Sports & Recreation",
-      count: 67,
-      thumbnail: "/images/campus-4.JPG",
-    },
-  ];
+function formatMonthYear(date: string | null): string | null {
+  if (!date) return null;
+  return new Date(date).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
 
-  const videos = [
-    {
-      title: "Welcome to LGIHE",
-      duration: "3:45",
-      views: "12.5K",
-      date: "March 2026",
-    },
-    {
-      title: "Student Testimonials",
-      duration: "5:20",
-      views: "8.2K",
-      date: "February 2026",
-    },
-    {
-      title: "Campus Tour",
-      duration: "10:15",
-      views: "15.3K",
-      date: "January 2026",
-    },
-  ];
+/** Fetches paginated items with "load more" support. */
+function usePaginated<T>(fetchPage: (page: number) => Promise<PaginatedResponse<T>>) {
+  const [items, setItems] = useState<T[]>([]);
+  const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    fetchPage(page)
+      .then((res) => {
+        if (cancelled) return;
+        setItems((prev) => (page === 1 ? res.data : [...prev, ...res.data]));
+        setLastPage(res.last_page);
+        setError(false);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // fetchPage is a stable module-level function reference
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
+  return {
+    items,
+    loading,
+    error,
+    hasMore: page < lastPage,
+    loadMore: () => setPage((p) => p + 1),
+  };
+}
+
+const fetchGalleries = (page: number) => galleryApi.getAll(page, 8);
+const fetchVideos = (page: number) => videoApi.getAll(page, 6);
+
+function LoadMoreButton({ onClick, loading }: { onClick: () => void; loading: boolean }) {
+  return (
+    <div className="mt-8 text-center">
+      <button
+        onClick={onClick}
+        disabled={loading}
+        className="inline-block border-2 border-[#3d4d6f] text-[#3d4d6f] px-8 py-2.5 rounded-full font-semibold hover:bg-[#3d4d6f] hover:text-white transition-colors disabled:opacity-50"
+      >
+        {loading ? "Loading..." : "Load more"}
+      </button>
+    </div>
+  );
+}
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="text-center py-12 bg-gray-50 rounded-lg">
+      <p className="text-gray-500">{message}</p>
+    </div>
+  );
+}
+
+function GalleryCard({ gallery }: { gallery: Gallery }) {
+  const [imageError, setImageError] = useState(false);
+  const date = formatMonthYear(gallery.event_date);
 
   return (
-    <PageTemplate 
-      title="Media Gallery" 
+    <Link
+      href={`/resources/media/${gallery.slug}`}
+      className="group relative overflow-hidden rounded-lg bg-[#3d4d6f] aspect-square hover:shadow-xl transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-[#3d4d6f]/40"
+    >
+      {gallery.cover_url && !imageError && (
+        <Image
+          src={gallery.cover_url}
+          alt=""
+          fill
+          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          className="object-cover group-hover:scale-110 transition-transform duration-300"
+          onError={() => setImageError(true)}
+        />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent z-10" />
+      <div className="absolute bottom-0 left-0 right-0 p-6 z-20 text-white">
+        <h3 className="text-xl font-bold mb-1">{gallery.title}</h3>
+        <p className="text-sm text-white/90">
+          {gallery.image_count} {gallery.image_count === 1 ? "photo" : "photos"}
+          {date && <> &middot; {date}</>}
+        </p>
+      </div>
+    </Link>
+  );
+}
+
+function VideoCard({ video }: { video: Video }) {
+  const [playing, setPlaying] = useState(false);
+  const date = formatMonthYear(video.recorded_at);
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow">
+      <div className="relative aspect-video bg-gray-900">
+        {playing && video.embed_url ? (
+          <iframe
+            src={`${video.embed_url}?autoplay=1&rel=0`}
+            title={video.title}
+            className="absolute inset-0 w-full h-full"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => (video.embed_url ? setPlaying(true) : window.open(video.youtube_url, "_blank", "noopener"))}
+            className="group absolute inset-0 w-full h-full"
+            aria-label={`Play video: ${video.title}`}
+          >
+            {video.thumbnail_url && (
+              <Image
+                src={video.thumbnail_url}
+                alt=""
+                fill
+                sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                className="object-cover"
+              />
+            )}
+            <span className="absolute inset-0 bg-black/20 group-hover:bg-black/30 transition-colors" />
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="w-16 h-16 bg-white/90 rounded-full flex items-center justify-center group-hover:bg-white group-hover:scale-105 transition-all">
+                <svg className="w-8 h-8 text-[#3d4d6f] ml-1" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </span>
+            </span>
+            {video.duration && (
+              <span className="absolute bottom-2 right-2 bg-black/80 text-white text-xs px-2 py-1 rounded">
+                {video.duration}
+              </span>
+            )}
+          </button>
+        )}
+      </div>
+      <div className="p-4">
+        <h3 className="text-lg font-bold text-gray-800 mb-1">{video.title}</h3>
+        {video.description && (
+          <p className="text-sm text-gray-600 mb-2 line-clamp-2">{video.description}</p>
+        )}
+        {date && <p className="text-sm text-gray-500">{date}</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function MediaPage() {
+  const galleries = usePaginated(fetchGalleries);
+  const videos = usePaginated(fetchVideos);
+
+  return (
+    <PageTemplate
+      title="Media Gallery"
       subtitle="Explore photos, videos, and multimedia content from LGIHE"
     >
       <div className="space-y-12">
         {/* Photo Galleries */}
         <section>
           <h2 className="text-3xl font-bold text-[#3d4d6f] mb-6">Photo Galleries</h2>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {mediaGalleries.map((gallery, index) => (
-              <Link 
-                key={index}
-                href="#"
-                className="group relative overflow-hidden rounded-lg bg-gray-200 aspect-square hover:shadow-xl transition-shadow"
-              >
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent z-10"></div>
-                <div className="absolute bottom-0 left-0 right-0 p-6 z-20 text-white">
-                  <h3 className="text-xl font-bold mb-1">{gallery.title}</h3>
-                  <p className="text-sm text-white/90">{gallery.count} photos</p>
-                </div>
-                <div className="absolute inset-0 bg-[#3d4d6f] group-hover:scale-110 transition-transform duration-300"></div>
-              </Link>
-            ))}
-          </div>
+          {galleries.loading && galleries.items.length === 0 ? (
+            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-square rounded-lg bg-gray-200 animate-pulse" />
+              ))}
+            </div>
+          ) : galleries.error && galleries.items.length === 0 ? (
+            <EmptyState message="Unable to load photo galleries right now. Please try again later." />
+          ) : galleries.items.length === 0 ? (
+            <EmptyState message="Photo galleries are coming soon." />
+          ) : (
+            <>
+              <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+                {galleries.items.map((gallery) => (
+                  <GalleryCard key={gallery.id} gallery={gallery} />
+                ))}
+              </div>
+              {galleries.hasMore && (
+                <LoadMoreButton onClick={galleries.loadMore} loading={galleries.loading} />
+              )}
+            </>
+          )}
         </section>
 
         {/* Video Library */}
         <section>
           <h2 className="text-3xl font-bold text-[#3d4d6f] mb-6">Video Library</h2>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {videos.map((video, index) => (
-              <div 
-                key={index}
-                className="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow"
-              >
-                <div className="relative aspect-video bg-gray-300">
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <button className="w-16 h-16 bg-white/90 rounded-full flex items-center justify-center hover:bg-white transition-colors">
-                      <svg className="w-8 h-8 text-[#3d4d6f] ml-1" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M8 5v14l11-7z"/>
-                      </svg>
-                    </button>
-                  </div>
-                  <div className="absolute bottom-2 right-2 bg-black/80 text-white text-xs px-2 py-1 rounded">
-                    {video.duration}
+          {videos.loading && videos.items.length === 0 ? (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="rounded-lg border border-gray-200 overflow-hidden animate-pulse">
+                  <div className="aspect-video bg-gray-200" />
+                  <div className="p-4 space-y-2">
+                    <div className="h-5 bg-gray-200 rounded w-3/4" />
+                    <div className="h-4 bg-gray-200 rounded w-1/3" />
                   </div>
                 </div>
-                <div className="p-4">
-                  <h3 className="text-lg font-bold text-gray-800 mb-2">{video.title}</h3>
-                  <div className="flex items-center justify-between text-sm text-gray-500">
-                    <span>{video.views} views</span>
-                    <span>{video.date}</span>
-                  </div>
-                </div>
+              ))}
+            </div>
+          ) : videos.error && videos.items.length === 0 ? (
+            <EmptyState message="Unable to load videos right now. Please try again later." />
+          ) : videos.items.length === 0 ? (
+            <EmptyState message="Videos are coming soon." />
+          ) : (
+            <>
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {videos.items.map((video) => (
+                  <VideoCard key={video.id} video={video} />
+                ))}
               </div>
-            ))}
-          </div>
+              {videos.hasMore && <LoadMoreButton onClick={videos.loadMore} loading={videos.loading} />}
+            </>
+          )}
         </section>
 
         {/* Social Media Feed */}
