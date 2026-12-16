@@ -124,7 +124,7 @@ const feesByCategory: Record<string, ProgrammeFees[]> = {
     },
     {
       name: "Masters in Education",
-      abbreviation: "MED / MCS / MELM",
+      abbreviation: "MED",
       years: [
         { tuition: "3,000,000", functional: "480,000", total: "3,480,000" },
         { tuition: "3,400,000", functional: "1,380,000", total: "4,780,000" },
@@ -217,7 +217,7 @@ const functionalBreakdowns: FunctionalFeeBreakdown[] = [
     total: "480,000",
   },
   {
-    programmes: "Masters in Education (MED, MCS, MELM)",
+    programmes: "Masters in Education (MED)",
     items: [
       { label: "Application Fee", amount: "50,000", note: "Payable once" },
       { label: "Registration Fee", amount: "50,000", note: "Payable once every year" },
